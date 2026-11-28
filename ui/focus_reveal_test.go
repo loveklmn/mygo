@@ -93,6 +93,52 @@ func TestFocusScrollsTheElementIntoView(t *testing.T) {
 	}
 }
 
+// The control Tab brings to the edge of a scroll comes into view with its
+// focus ring, which reaches past its box: the ring is not cut by the
+// scroll's edge, at its foot as Tab goes down nor at its top as Shift+Tab
+// goes back up, and a link's ring past its text no more than a button's.
+func TestTabBringsTheFocusRingIntoView(t *testing.T) {
+	th := ui.LightTheme()
+	reach := th.FocusRingOffset + th.FocusRingWidth
+	tt := ui.NewTester(focusRows(func(*ui.Context, int, ui.Element) {}), 400, 300)
+	button := func(name string) ui.Rect {
+		t.Helper()
+		b, ok := tt.AccessByRole(ui.RoleButton, name)
+		if !ok || !b.Focused {
+			t.Fatalf("%s: shown %v, focused %v", name, ok, b.Focused)
+		}
+		return b.Bounds
+	}
+	for range 41 {
+		tt.Key(0, ui.KeyTab)
+	}
+	if r := button("Row 40"); r.Y+r.H+reach > 200 {
+		t.Errorf("Tab to Row 40 left it at y = %v..%v, its ring reaching %v past it, beyond the 200 DIP view", r.Y, r.Y+r.H, reach)
+	}
+	for range 30 {
+		tt.Key(ui.Shift, ui.KeyTab)
+	}
+	if r := button("Row 10"); r.Y-reach < 0 {
+		t.Errorf("Shift+Tab to Row 10 left it at y = %v..%v, its ring reaching %v past it, above the view", r.Y, r.Y+r.H, reach)
+	}
+
+	// A link in a paragraph, whose ring is around its text.
+	tt = ui.NewTester(func(c *ui.Context) {
+		ui.Scroll(c.Key("page")).Height(200).Children(func() {
+			ui.Box(c).Height(300).Shrink(0)
+			ui.RichText(c).Children(func() {
+				ui.Link(c, "The guide", "https://example.com")
+			})
+			ui.Box(c).Height(300).Shrink(0)
+		})
+	}, 400, 300)
+	tt.Key(0, ui.KeyTab)
+	if l, ok := tt.AccessByRole(ui.RoleLink, "The guide"); !ok || !l.Focused || l.Bounds.Y+l.Bounds.H+reach > 200 {
+		t.Errorf("Tab to a link below the view left it at y = %v..%v (focused %v), its ring reaching %v past it, beyond the 200 DIP view",
+			l.Bounds.Y, l.Bounds.Y+l.Bounds.H, l.Focused, reach)
+	}
+}
+
 // Focus called in every frame scrolls the element into view once, as the
 // focus moves to it, and then leaves the user's scrolling alone.
 func TestFocusEveryFrameKeepsTheUserScroll(t *testing.T) {
