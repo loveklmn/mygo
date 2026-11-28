@@ -80,9 +80,10 @@ func (e *node) TrackScroll(s *ScrollState) *node {
 
 // ScrollIntoView scrolls the containers around the element as little as
 // shows it, once the frame is laid out: an element added in this frame
-// comes into view with it. Call it in the frame it should come into view,
-// as when it is added or chosen: in every frame, it would keep the user
-// from scrolling it away.
+// comes into view with it, and one with the keyboard focus with its focus
+// ring. Call it in the frame it should come into view, as when it is added
+// or chosen: in every frame, it would keep the user from scrolling it
+// away.
 //
 // Its options line the element up elsewhere in the containers, or glide
 // there, as the web's scrollIntoView options do: the current match of a
@@ -344,19 +345,26 @@ func revealAll(root *node, asks []revealAsk) {
 }
 
 // reveal scrolls the containers around e, innermost first, to show its
-// box as o says. The layout has sized and arranged the boxes, relative to
-// their parents, but not placed them yet.
+// box as o says, and the focus ring around it while it has the keyboard
+// focus. The layout has sized and arranged the boxes, relative to their
+// parents, but not placed them yet.
 func reveal(e *node, o ScrollIntoViewOptions) {
+	rt := e.c.rt
+	var ring float32
+	if rt.focused == e.id {
+		// Its ring reaches past its box, where a scroll showing the box
+		// alone, at its edge, would cut it: a link's past its text's.
+		ring = e.ringReach()
+	}
 	for e.isInline() {
 		e = e.parent
 	}
-	x, y, w, h := e.x, e.y, e.w, e.h
+	x, y, w, h := e.x-ring, e.y-ring, e.w+2*ring, e.h+2*ring
 	if r, ok := clientCaret(e); ok {
 		// An app's text field shows its caret: the text it edits may be
 		// taller than the view, as a code editor as high as its lines.
-		x, y, w, h = x+r.X, y+r.Y, max(r.W, 1), r.H
+		x, y, w, h = e.x+r.X, e.y+r.Y, max(r.W, 1), r.H
 	}
-	rt := e.c.rt
 	frame := rt.frame
 	smooth := o.Animation != nil && !rt.preferences().ReduceMotion && !rt.instant()
 	for ch, p := e, e.parent; p != nil; ch, p = p, p.parent {
